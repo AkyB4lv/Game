@@ -90,8 +90,6 @@ let saveTowers = [];
 let saveCoreHealth = 100;
 let saveResources = 300;
 let saveWave = 0;
-let saveWaveEnemiesRemaining = 0;
-let saveSpawnTimer = 0;
 let saveNextWaveTimer = 3;
 let escapeMenuOpen = false;
 let awardedSaveWorldWaves = new Set();
@@ -500,8 +498,6 @@ function startSaveTheWorld() {
   saveCoreHealth = 100;
   saveResources = 300;
   saveWave = 0;
-  saveWaveEnemiesRemaining = 0;
-  saveSpawnTimer = 0;
   saveNextWaveTimer = 3;
   matchTime = 0;
   eliminations = 0;
@@ -1012,22 +1008,17 @@ function update(dt) {
     }
 
     saveNextWaveTimer -= dt;
-    if (saveWaveEnemiesRemaining <= 0 && saveEnemies.length === 0 && saveNextWaveTimer <= 0) {
+    if (saveEnemies.length === 0 && saveNextWaveTimer <= 0) {
       saveWave++;
       saveResources += 100;
-      saveWaveEnemiesRemaining = 10 + (saveWave - 1) * 5;
+      const zombiesForWave = 10 + (saveWave - 1) * 5;
       saveNextWaveTimer = 12;
+      for (let i = 0; i < zombiesForWave; i++) {
+        spawnSaveEnemy(i);
+      }
       if (saveWave % 2 === 0 && !awardedSaveWorldWaves.has(saveWave)) {
         awardedSaveWorldWaves.add(saveWave);
         awardCurrency(75);
-      }
-    }
-    if (saveWaveEnemiesRemaining > 0) {
-      saveSpawnTimer -= dt;
-      if (saveSpawnTimer <= 0) {
-        spawnSaveEnemy(saveWaveEnemiesRemaining);
-        saveWaveEnemiesRemaining--;
-        saveSpawnTimer = Math.max(0.35, 1.15 - saveWave * 0.08);
       }
     }
 
@@ -2205,7 +2196,7 @@ function drawSaveTheWorld() {
 
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const waveInProgress = saveWaveEnemiesRemaining > 0 || saveEnemies.length > 0;
+  const waveInProgress = saveEnemies.length > 0;
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(10, 27, 33, 0.92)";
   ctx.fillRect(w / 2 - 150, h - 88, 300, 70);
@@ -2215,7 +2206,7 @@ function drawSaveTheWorld() {
   ctx.fillStyle = waveInProgress ? "#ff816b" : "#ffe16b";
   ctx.font = "900 28px Arial";
   if (waveInProgress) {
-    ctx.fillText(`${saveEnemies.length + saveWaveEnemiesRemaining}`, w / 2, h - 30);
+    ctx.fillText(`${saveEnemies.length}`, w / 2, h - 30);
   } else {
     ctx.fillText(`${Math.max(0, Math.ceil(saveNextWaveTimer))}s`, w / 2, h - 30);
   }
