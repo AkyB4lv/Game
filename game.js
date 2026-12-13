@@ -94,11 +94,7 @@ let saveWaveEnemiesRemaining = 0;
 let saveSpawnTimer = 0;
 let saveNextWaveTimer = 3;
 let escapeMenuOpen = false;
-let multiplayerSocket = null;
-let multiplayerRoom = "";
-let multiplayerId = "";
-let multiplayerStateTimer = 0;
-const remotePlayers = new Map();
+let awardedSaveWorldWaves = new Set();
 
 const SAVE_ZOMBIE_BASE_SPEED = 62;
 const SAVE_ZOMBIE_SPEED_PER_WAVE = 6;
@@ -286,7 +282,6 @@ function setGameMuted(muted) {
 
 function returnToLobbyFromEscapeMenu() {
   closeEscapeMenu();
-  disconnectMultiplayer();
   mapOpen = false;
   saveMode = false;
   mouse.down = false;
@@ -347,136 +342,46 @@ let lobbyMusicUnlocked = false;
 
 const cosmetics = {
   default: { id: "CMT-001", name: "Default Survivor", lobby: "lobby-player.png", game: "player.png" },
-  classic: { id: "CMT-002", name: "Classic Bodyguard", lobby: "shop-player.png", game: "shop-player.png" },
-  lifeguard: { id: "CMT-003", name: "Hansen Lifeguard", lobby: "lifeguard-skin.png", game: "lifeguard-skin.png" },
-  anime: { id: "CMT-004", name: "Anime Mage", lobby: "anime-skin.png", game: "anime-skin.png" },
-  blocky: { id: "CMT-005", name: "Blocky Blue", lobby: "blocky-skin.png", game: "blocky-skin.png" },
-  schoolgirl: { id: "CMT-006", name: "School Girl", lobby: "schoolgirl-skin.png", game: "schoolgirl-skin.png" }
+  classic: { id: "CMT-002", name: "Classic Bodyguard", lobby: "shop-player.png", game: "shop-player.png", price: 1000 },
+  lifeguard: { id: "CMT-003", name: "Hansen Lifeguard", lobby: "lifeguard-skin.png", game: "lifeguard-skin.png", price: 1000 },
+  anime: { id: "CMT-004", name: "Anime Mage", lobby: "anime-skin.png", game: "anime-skin.png", price: 1000 },
+  blocky: { id: "CMT-005", name: "Blocky Blue", lobby: "blocky-skin.png", game: "blocky-skin.png", price: 1000 },
+  schoolgirl: { id: "CMT-006", name: "School Girl", lobby: "schoolgirl-skin.png", game: "schoolgirl-skin.png", price: 1000 }
 };
+
+let currencyBalance = 500;
+const currencyStored = localStorage.getItem("currencyBalance") ?? localStorage.getItem("goldBalance");
+const parsedCurrency = Number(currencyStored);
+if (Number.isFinite(parsedCurrency) && parsedCurrency >= 0) currencyBalance = Math.floor(parsedCurrency);
+
+let ownedCosmeticIds = new Set();
+try {
+  const ownedStored = localStorage.getItem("ownedCosmetics") ?? localStorage.getItem("ownedCosmeticIds");
+  if (ownedStored) ownedCosmeticIds = new Set(JSON.parse(ownedStored));
+} catch (_) {
+  ownedCosmeticIds = new Set();
+}
+ownedCosmeticIds.add(cosmetics.default.id);
+
 let equippedCosmeticId = localStorage.getItem("equippedCosmeticId") || cosmetics.default.id;
-
-function getEquippedCosmeticName() {
-  const entry = Object.entries(cosmetics).find(([, cosmetic]) => cosmetic.id === equippedCosmeticId);
-  return entry ? entry[0] : "default";
+if (equippedCosmeticId !== cosmetics.default.id && !ownedCosmeticIds.has(equippedCosmeticId)) {
+  equippedCosmeticId = cosmetics.default.id;
 }
 
-function sendMultiplayer(payload) {
-  if (!multiplayerSocket || multiplayerSocket.readyState !== 1) return;
-  multiplayerSocket.send(JSON.stringify(payload));
+function saveCurrency() {
+  localStorage.setItem("currencyBalance", String(currencyBalance));
+  localStorage.setItem("goldBalance", String(currencyBalance));
+  const balanceElement = document.getElementById("currencyBalance");
+  if (balanceElement) balanceElement.textContent = `● ${currencyBalance}`;
 }
 
-function disconnectMultiplayer() {
-  if (multiplayerSocket) {
-    sendMultiplayer({ type: "leave" });
-    multiplayerSocket.close();
-  }
-  multiplayerSocket = null;
-  multiplayerRoom = "";
-  multiplayerId = "";
-  remotePlayers.clear();
+function awardCurrency(amount) {
+  currencyBalance += amount;
+  saveCurrency();
+  return amount;
 }
 
-function connectMultiplayer(createRoom) {
-  if (multiplayerSocket) disconnectMultiplayer();
-  const roomInput = document.getElementById("roomCodeInput");
-  const roomStatus = document.getElementById("roomStatus");
-  const copyRoomCodeButton = document.getElementById("copyRoomCodeButton");
-  const code = roomInput.value.trim().toUpperCase();
-  copyRoomCodeButton.classList.add("hidden");
-  copyRoomCodeButton.textContent = "COPY ROOM CODE";
-  if (createRoom) roomInput.value = "";
-  if (!createRoom && !code) {
-    roomStatus.textContent = "ENTER A ROOM CODE";
-    return;
-  }
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
-  multiplayerSocket = socket;
-  roomStatus.textContent = createRoom ? "CREATING ROOM..." : "CONNECTING...";
-  const connectionTimeout = window.setTimeout(() => {
-    if (multiplayerSocket !== socket) return;
-    socket.close();
-    multiplayerSocket = null;
-    multiplayerRoom = "";
-    multiplayerId = "";
-    roomStatus.textContent = "CONNECTION TIMED OUT";
-  }, 8000);
-  socket.addEventListener("open", () => {
-    socket.send(JSON.stringify({
-      type: "join",
-      create: createRoom,
-      room: code,
-      name: "Player",
-      cosmetic: getEquippedCosmeticName()
-    }));
-  });
-  socket.addEventListener("message", (event) => {
-    window.clearTimeout(connectionTimeout);
-    let message;
-    try {
-      message = JSON.parse(event.data);
-    } catch {
-      return;
-    }
-    if (message.type === "joined") {
-      multiplayerRoom = message.room;
-      multiplayerId = message.id;
-      roomInput.value = message.room;
-      roomInput.focus();
-      roomInput.select();
-      roomStatus.textContent = `ROOM ${message.room}`;
-      copyRoomCodeButton.classList.remove("hidden");
-      remotePlayers.clear();
-      for (const player of message.players) {
-        if (player.id !== multiplayerId) remotePlayers.set(player.id, player);
-      }
-    } else if (message.type === "join-error") {
-      roomStatus.textContent = message.message.toUpperCase();
-    } else if (message.type === "player-joined") {
-      remotePlayers.set(message.player.id, message.player);
-    } else if (message.type === "player-left") {
-      remotePlayers.delete(message.id);
-    } else if (message.type === "state") {
-      const remote = remotePlayers.get(message.id);
-      if (remote) Object.assign(remote, message.state);
-    } else if (message.type === "shot") {
-      const remote = remotePlayers.get(message.id);
-      if (remote && message.shot) {
-        shoot(remote, message.shot.angle, true, message.shot.damage || 34);
-      }
-    }
-  });
-  socket.addEventListener("close", () => {
-    window.clearTimeout(connectionTimeout);
-    if (multiplayerSocket === socket) {
-      multiplayerSocket = null;
-      multiplayerRoom = "";
-      multiplayerId = "";
-      remotePlayers.clear();
-      roomStatus.textContent = "DISCONNECTED";
-    }
-  });
-  socket.addEventListener("error", () => {
-    window.clearTimeout(connectionTimeout);
-    roomStatus.textContent = "SERVER UNAVAILABLE";
-  });
-}
-
-function sendLocalMultiplayerState() {
-  if (!player || !multiplayerRoom) return;
-  sendMultiplayer({
-    type: "state",
-    state: {
-      x: player.x,
-      y: player.y,
-      r: player.r,
-      angle: player.angle,
-      weaponAngle: player.weaponAngle,
-      hp: player.hp,
-      shield: player.shield
-    }
-  });
-}
+saveCurrency();
 
 function createPlayer() {
   return {
@@ -576,6 +481,7 @@ function startSaveTheWorld() {
   stopLobbyMusic();
   saveMode = true;
   selectedGameMode = "save-the-world";
+  awardedSaveWorldWaves = new Set();
   player = createPlayer();
   player.x = WORLD / 2;
   player.y = WORLD / 2;
@@ -968,9 +874,6 @@ function shoot(shooter, angle, friendly, projectileDamage) {
     life: friendly ? 1.2 : 1.5,
     damage
   });
-  if (shooter === player && multiplayerRoom) {
-    sendMultiplayer({ type: "shot", shot: { angle: a, damage } });
-  }
   playGunshot(shooter.x, shooter.y);
   for (let i = 0; i < 3; i++) {
     particles.push({
@@ -1015,6 +918,9 @@ function endGame(victory) {
     resultEyebrow.textContent = victory ? "LAST PLAYER STANDING" : "MATCH COMPLETE";
     resultTitle.textContent = victory ? "VICTORY" : "ELIMINATED";
     resultStats.textContent = `${eliminations} eliminations  //  ${Math.floor(matchTime)} seconds survived`;
+    const reward = victory ? 50 : 25;
+    awardCurrency(reward);
+    resultStats.textContent += `  //  +${reward} gold`;
   }
   result.classList.remove("hidden");
 }
@@ -1071,11 +977,6 @@ function update(dt) {
   if (state !== "playing") return;
   if (mapOpen) return;
   matchTime += dt;
-  multiplayerStateTimer -= dt;
-  if (multiplayerStateTimer <= 0) {
-    multiplayerStateTimer = 0.1;
-    sendLocalMultiplayerState();
-  }
   if (saveMode) {
     pickaxeSwing = Math.max(0, pickaxeSwing - dt);
     pickaxeCooldown = Math.max(0, pickaxeCooldown - dt);
@@ -1116,6 +1017,10 @@ function update(dt) {
       saveResources += 100;
       saveWaveEnemiesRemaining = 10 + (saveWave - 1) * 5;
       saveNextWaveTimer = 12;
+      if (saveWave % 2 === 0 && !awardedSaveWorldWaves.has(saveWave)) {
+        awardedSaveWorldWaves.add(saveWave);
+        awardCurrency(75);
+      }
     }
     if (saveWaveEnemiesRemaining > 0) {
       saveSpawnTimer -= dt;
@@ -1663,11 +1568,6 @@ function drawWorld() {
   for (const bot of bots) {
     drawBotSprite(bot);
     drawGunSprite(bot.x, bot.y - bot.r * 1.25, bot.angle, bot.r * 5);
-  }
-  for (const remote of remotePlayers.values()) {
-    if (!Number.isFinite(remote.x) || !Number.isFinite(remote.y)) continue;
-    drawPlayerSprite(remote.x, remote.y, remote.r || 18, remote.hp || 100);
-    drawGunSprite(remote.x, remote.y - (remote.r || 18) * 1.25, remote.weaponAngle || 0, (remote.r || 18) * 5);
   }
   drawPlayerSprite(player.x, player.y, player.r, player.hp);
   drawGunSprite(player.x, player.y - player.r * 1.25, player.weaponAngle, player.r * 5);
@@ -2231,11 +2131,6 @@ function drawSaveTheWorld() {
     ctx.fillRect(enemy.x - 20, enemy.y - 28, 40 * Math.max(0, enemy.hp / enemy.maxHp), 5);
   }
 
-  for (const remote of remotePlayers.values()) {
-    if (!Number.isFinite(remote.x) || !Number.isFinite(remote.y)) continue;
-    drawPlayerSprite(remote.x, remote.y, remote.r || 18, remote.hp || 100);
-    drawGunSprite(remote.x, remote.y - (remote.r || 18) * 1.25, remote.weaponAngle || 0, (remote.r || 18) * 5);
-  }
   drawPlayerSprite(player.x, player.y, player.r, player.hp);
   drawGunSprite(player.x, player.y - player.r * 1.25, player.weaponAngle, player.r * 5);
 
@@ -2596,18 +2491,6 @@ window.addEventListener("mouseup", () => {
   mouse.down = false;
 });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-document.getElementById("createRoomButton").addEventListener("click", () => connectMultiplayer(true));
-document.getElementById("joinRoomButton").addEventListener("click", () => connectMultiplayer(false));
-document.getElementById("copyRoomCodeButton").addEventListener("click", async () => {
-  const roomCode = document.getElementById("roomCodeInput").value.trim();
-  if (!roomCode) return;
-  try {
-    await navigator.clipboard.writeText(roomCode);
-    document.getElementById("copyRoomCodeButton").textContent = "ROOM CODE COPIED";
-  } catch {
-    document.getElementById("roomStatus").textContent = `ROOM ${roomCode} - COPY MANUALLY`;
-  }
-});
 playButton.addEventListener("click", () => {
   if (state === "menu") {
     rollLoadingScreen();
@@ -2632,7 +2515,6 @@ retryButton.addEventListener("click", () => {
 });
 lobbyButton.addEventListener("click", () => {
   if (state !== "ended") return;
-  disconnectMultiplayer();
   result.classList.add("hidden");
   mapPanel.classList.add("hidden");
   glidePanel.classList.add("hidden");
@@ -2743,11 +2625,16 @@ function applyEquippedCosmetic(cosmeticId) {
   lobbyPlayer.classList.toggle("anime-skin", cosmetic.id === cosmetics.anime.id);
   lobbyPlayer.classList.toggle("blocky-skin", cosmetic.id === cosmetics.blocky.id);
   lobbyPlayer.classList.toggle("schoolgirl-skin", cosmetic.id === cosmetics.schoolgirl.id);
-  equipShopPlayer.textContent = cosmetic.id === cosmetics.classic.id ? "UNEQUIP" : "EQUIP";
-  equipLifeguardPlayer.textContent = cosmetic.id === cosmetics.lifeguard.id ? "UNEQUIP" : "EQUIP";
-  equipAnimePlayer.textContent = cosmetic.id === cosmetics.anime.id ? "UNEQUIP" : "EQUIP";
-  equipBlockyPlayer.textContent = cosmetic.id === cosmetics.blocky.id ? "UNEQUIP" : "EQUIP";
-  equipSchoolgirlPlayer.textContent = cosmetic.id === cosmetics.schoolgirl.id ? "UNEQUIP" : "EQUIP";
+  equipShopPlayer.textContent = ownedCosmeticIds.has(cosmetics.classic.id)
+    ? (cosmetic.id === cosmetics.classic.id ? "UNEQUIP" : "EQUIP") : "BUY";
+  equipLifeguardPlayer.textContent = ownedCosmeticIds.has(cosmetics.lifeguard.id)
+    ? (cosmetic.id === cosmetics.lifeguard.id ? "UNEQUIP" : "EQUIP") : "BUY";
+  equipAnimePlayer.textContent = ownedCosmeticIds.has(cosmetics.anime.id)
+    ? (cosmetic.id === cosmetics.anime.id ? "UNEQUIP" : "EQUIP") : "BUY";
+  equipBlockyPlayer.textContent = ownedCosmeticIds.has(cosmetics.blocky.id)
+    ? (cosmetic.id === cosmetics.blocky.id ? "UNEQUIP" : "EQUIP") : "BUY";
+  equipSchoolgirlPlayer.textContent = ownedCosmeticIds.has(cosmetics.schoolgirl.id)
+    ? (cosmetic.id === cosmetics.schoolgirl.id ? "UNEQUIP" : "EQUIP") : "BUY";
   equipShopPlayer.closest(".shop-item").classList.toggle("active", cosmetic.id === cosmetics.classic.id);
   equipLifeguardPlayer.closest(".shop-item").classList.toggle("active", cosmetic.id === cosmetics.lifeguard.id);
   equipAnimePlayer.closest(".shop-item").classList.toggle("active", cosmetic.id === cosmetics.anime.id);
@@ -2756,45 +2643,42 @@ function applyEquippedCosmetic(cosmeticId) {
   localStorage.setItem("equippedCosmeticId", equippedCosmeticId);
 }
 
-equipShopPlayer.addEventListener("click", () => {
-  if (equippedCosmeticId === cosmetics.classic.id) {
-    applyEquippedCosmetic(cosmetics.default.id);
-  } else {
-    applyEquippedCosmetic(cosmetics.classic.id);
-  }
-});
+function saveOwnedCosmetics() {
+  const ids = [...ownedCosmeticIds];
+  localStorage.setItem("ownedCosmetics", JSON.stringify(ids));
+  localStorage.setItem("ownedCosmeticIds", JSON.stringify(ids));
+}
 
-equipLifeguardPlayer.addEventListener("click", () => {
-  if (equippedCosmeticId === cosmetics.lifeguard.id) {
-    applyEquippedCosmetic(cosmetics.default.id);
-  } else {
-    applyEquippedCosmetic(cosmetics.lifeguard.id);
-  }
-});
+function setShopStatus(message) {
+  const shopStatus = document.getElementById("shopStatus");
+  if (shopStatus) shopStatus.textContent = message;
+}
 
-equipAnimePlayer.addEventListener("click", () => {
-  if (equippedCosmeticId === cosmetics.anime.id) {
+function handleCosmeticButton(cosmetic) {
+  if (!ownedCosmeticIds.has(cosmetic.id)) {
+    if (currencyBalance < cosmetic.price) {
+      setShopStatus(`Not enough gold: ${cosmetic.name} costs ${cosmetic.price}.`);
+      return;
+    }
+    currencyBalance -= cosmetic.price;
+    ownedCosmeticIds.add(cosmetic.id);
+    saveCurrency();
+    saveOwnedCosmetics();
+    setShopStatus(`Purchased ${cosmetic.name}.`);
+  } else if (equippedCosmeticId === cosmetic.id) {
     applyEquippedCosmetic(cosmetics.default.id);
-  } else {
-    applyEquippedCosmetic(cosmetics.anime.id);
+    setShopStatus(`${cosmetic.name} unequipped.`);
+    return;
   }
-});
+  applyEquippedCosmetic(cosmetic.id);
+  if (ownedCosmeticIds.has(cosmetic.id)) setShopStatus(`${cosmetic.name} equipped.`);
+}
 
-equipBlockyPlayer.addEventListener("click", () => {
-  if (equippedCosmeticId === cosmetics.blocky.id) {
-    applyEquippedCosmetic(cosmetics.default.id);
-  } else {
-    applyEquippedCosmetic(cosmetics.blocky.id);
-  }
-});
-
-equipSchoolgirlPlayer.addEventListener("click", () => {
-  if (equippedCosmeticId === cosmetics.schoolgirl.id) {
-    applyEquippedCosmetic(cosmetics.default.id);
-  } else {
-    applyEquippedCosmetic(cosmetics.schoolgirl.id);
-  }
-});
+equipShopPlayer.addEventListener("click", () => handleCosmeticButton(cosmetics.classic));
+equipLifeguardPlayer.addEventListener("click", () => handleCosmeticButton(cosmetics.lifeguard));
+equipAnimePlayer.addEventListener("click", () => handleCosmeticButton(cosmetics.anime));
+equipBlockyPlayer.addEventListener("click", () => handleCosmeticButton(cosmetics.blocky));
+equipSchoolgirlPlayer.addEventListener("click", () => handleCosmeticButton(cosmetics.schoolgirl));
 
 applyEquippedCosmetic(equippedCosmeticId);
 

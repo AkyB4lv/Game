@@ -27,7 +27,7 @@
         <div class="nav-links">
           <span id="playTab" class="active">PLAY</span><span id="shopTab">SHOP</span><span>PASSES</span><span>QUESTS</span>
         </div>
-        <div class="lobby-profile"><span class="gold">● 500</span><span class="avatar">R</span></div>
+        <div class="lobby-profile"><span id="currencyBalance" class="gold">● 500</span><span class="avatar">R</span></div>
       </nav>
 
       <div class="lobby-feature">
@@ -39,35 +39,36 @@
 
       <div id="shopPanel" class="shop-panel hidden">
         <div class="shop-title">CHAMPIONS ROAD</div>
+        <div id="shopStatus" class="shop-status" aria-live="polite"></div>
         <div class="shop-items">
           <div class="shop-item">
             <img src="shop-player.png" alt="Classic Bodyguard skin" />
             <strong>CLASSIC BODYGUARD</strong>
-            <small><span>◆</span> 1,200</small>
+            <small><span>◆</span> 1,000</small>
             <button type="button" id="equipShopPlayer">EQUIP</button>
           </div>
           <div class="shop-item">
             <img src="lifeguard-skin.png" alt="Hansen lifeguard skin" />
             <strong>HANSEN LIFEGUARD</strong>
-            <small><span>◆</span> 1,800</small>
+            <small><span>◆</span> 1,000</small>
             <button type="button" id="equipLifeguardPlayer">EQUIP</button>
           </div>
           <div class="shop-item">
             <img src="anime-skin.png" alt="Anime mage skin" />
             <strong>ANIME MAGE</strong>
-            <small><span>◆</span> 1,200</small>
+            <small><span>◆</span> 1,000</small>
             <button type="button" id="equipAnimePlayer">EQUIP</button>
           </div>
           <div class="shop-item">
             <img src="blocky-skin.png" alt="Blocky blue shirt skin" />
             <strong>BLOCKY BLUE</strong>
-            <small><span>◆</span> 1,600</small>
+            <small><span>◆</span> 1,000</small>
             <button type="button" id="equipBlockyPlayer">EQUIP</button>
           </div>
           <div class="shop-item">
             <img src="schoolgirl-skin.png" alt="Schoolgirl skin" />
             <strong>SCHOOL GIRL</strong>
-            <small><span>◆</span> 1,400</small>
+            <small><span>◆</span> 1,000</small>
             <button type="button" id="equipSchoolgirlPlayer">EQUIP</button>
           </div>
         </div>
@@ -76,13 +77,6 @@
       <aside class="mode-panel">
         <div class="mode-title" id="modeTitle">BATTLE ROYALE</div>
         <button id="squadButton" type="button" class="mode-select">Battle Royale<br /><small>Solo</small></button>
-        <div class="multiplayer-panel">
-          <input id="roomCodeInput" type="text" maxlength="5" placeholder="ROOM CODE" aria-label="Room code" />
-          <button id="copyRoomCodeButton" type="button" class="multiplayer-button hidden">COPY ROOM CODE</button>
-          <button id="createRoomButton" type="button" class="multiplayer-button">CREATE ROOM</button>
-          <button id="joinRoomButton" type="button" class="multiplayer-button">JOIN ROOM</button>
-          <div id="roomStatus" class="room-status"></div>
-        </div>
         <button id="playButton" type="button" class="play-button">PLAY</button>
       </aside>
 
