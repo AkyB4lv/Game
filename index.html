@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fortnite 2</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game" width="1280" height="720" aria-label="Fortnite 2 game"></canvas>
+
+  <div id="openingSplash" class="opening-splash">
+    <img src="epic-gays-logo-white.png" alt="Epic Gays" />
+  </div>
+
+  <div id="loadingScreen" class="loading-screen hidden">
+    <img src="loading-screen.png" alt="Loading match" />
+    <div class="loading-copy">
+      <span>LOADING MATCH</span>
+      <div class="loading-bar"><i></i></div>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="lobby-shell">
+      <nav class="lobby-nav">
+        <div class="nav-links">
+          <span id="playTab" class="active">PLAY</span><span id="shopTab">SHOP</span><span>PASSES</span><span>QUESTS</span>
+        </div>
+        <div class="lobby-profile"><span class="gold">● 500</span><span class="avatar">R</span></div>
+      </nav>
+
+      <div class="lobby-feature">
+        <span class="featured-kicker">FEATURED</span>
+        <strong>WELCOME<br />BACK</strong>
+      </div>
+
+      <img id="lobbyPlayer" src="lobby-player.png" alt="Lobby player" />
+
+      <div id="shopPanel" class="shop-panel hidden">
+        <div class="shop-title">CHAMPIONS ROAD</div>
+        <div class="shop-items">
+          <div class="shop-item">
+            <img src="shop-player.png" alt="Classic Bodyguard skin" />
+            <strong>CLASSIC BODYGUARD</strong>
+            <small><span>◆</span> 1,200</small>
+            <button type="button" id="equipShopPlayer">EQUIP</button>
+          </div>
+          <div class="shop-item">
+            <img src="lifeguard-skin.png" alt="Hansen lifeguard skin" />
+            <strong>HANSEN LIFEGUARD</strong>
+            <small><span>◆</span> 1,800</small>
+            <button type="button" id="equipLifeguardPlayer">EQUIP</button>
+          </div>
+          <div class="shop-item">
+            <img src="anime-skin.png" alt="Anime mage skin" />
+            <strong>ANIME MAGE</strong>
+            <small><span>◆</span> 1,200</small>
+            <button type="button" id="equipAnimePlayer">EQUIP</button>
+          </div>
+          <div class="shop-item">
+            <img src="blocky-skin.png" alt="Blocky blue shirt skin" />
+            <strong>BLOCKY BLUE</strong>
+            <small><span>◆</span> 1,600</small>
+            <button type="button" id="equipBlockyPlayer">EQUIP</button>
+          </div>
+          <div class="shop-item">
+            <img src="schoolgirl-skin.png" alt="Schoolgirl skin" />
+            <strong>SCHOOL GIRL</strong>
+            <small><span>◆</span> 1,400</small>
+            <button type="button" id="equipSchoolgirlPlayer">EQUIP</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="mode-panel">
+        <div class="mode-title" id="modeTitle">BATTLE ROYALE</div>
+        <button id="squadButton" type="button" class="mode-select">Battle Royale<br /><small>Solo</small></button>
+        <button id="playButton" type="button" class="play-button">PLAY</button>
+      </aside>
+
+      <div class="lobby-status">
+        <div class="xp-ring"><strong>50</strong><small>LVL</small></div>
+        <div class="party-join"><b>+</b><span>Join party</span></div>
+      </div>
+
+      <div class="lobby-bottom">
+        <div class="lobby-tabs"><span>CHAT</span><span>EMOTE</span><span>BACK</span></div>
+        <button id="musicToggle" class="music-toggle" type="button" aria-pressed="true">MUSIC ON</button>
+        <label class="music-volume">
+          <span>VOL</span>
+          <input id="musicVolume" type="range" min="0" max="100" value="25" aria-label="Lobby music volume" />
+        </label>
+        <div class="controls lobby-controls">
+          <span><b>WASD</b> Move</span>
+          <span><b>MOUSE</b> Aim</span>
+          <span><b>CLICK</b> Shoot</span>
+          <span><b>Q</b> Wall</span>
+          <span><b>M</b> Map</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="mapPanel" class="phase-panel map-panel hidden">
+    <div class="phase-label">BATTLE BUS</div>
+    <p>Jump at any point along the route.</p>
+    <button id="jumpButton" type="button">JUMP</button>
+    <div id="busStatus" class="phase-hint">SPACE to jump · ESC to leave bus</div>
+  </div>
+
+  <div id="glidePanel" class="phase-panel hidden">
+    <div class="phase-label">GLIDE IN</div>
+    <p id="glideLocation"></p>
+    <div class="phase-hint">WASD to steer · SHIFT to dive faster</div>
+    <div id="glideAltitude" class="phase-hint"></div>
+  </div>
+
+  <div id="result" class="overlay hidden">
+    <div class="menu-card result-card">
+      <div id="resultEyebrow" class="eyebrow">MATCH COMPLETE</div>
+      <h2 id="resultTitle">VICTORY</h2>
+      <p id="resultStats"></p>
+      <div class="result-actions">
+        <button id="retryButton" type="button">PLAY AGAIN</button>
+        <button id="lobbyButton" type="button">RETURN TO LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="lobby-music-data.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
