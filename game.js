@@ -17,6 +17,10 @@ const glideAltitude = document.getElementById("glideAltitude");
 const jumpButton = document.getElementById("jumpButton");
 const busStatus = document.getElementById("busStatus");
 const loadingScreen = document.getElementById("loadingScreen");
+const escapeMenu = document.getElementById("escapeMenu");
+const resumeButton = document.getElementById("resumeButton");
+const silenceButton = document.getElementById("silenceButton");
+const escapeLobbyButton = document.getElementById("escapeLobbyButton");
 const loadingScreenImages = [
   "loading-screen.png",
   "loading-screen-1.png",
@@ -36,6 +40,7 @@ lobbyMusic.src = typeof lobbyMusicDataUrl === "string"
   ? lobbyMusicDataUrl
   : new URL("lobby-music.wav", window.location.href).href;
 lobbyMusic.loop = true;
+let gameMuted = localStorage.getItem("gameMuted") === "true";
 const storedLobbyMusicVolume = Number(localStorage.getItem("lobbyMusicVolume") ?? 25);
 lobbyMusic.volume = Number.isFinite(storedLobbyMusicVolume)
   ? Math.max(0, Math.min(1, storedLobbyMusicVolume / 100))
@@ -88,6 +93,19 @@ let saveWave = 0;
 let saveWaveEnemiesRemaining = 0;
 let saveSpawnTimer = 0;
 let saveNextWaveTimer = 3;
+let escapeMenuOpen = false;
+let multiplayerSocket = null;
+let multiplayerRoom = "";
+let multiplayerId = "";
+let multiplayerStateTimer = 0;
+const remotePlayers = new Map();
+
+const SAVE_ZOMBIE_BASE_SPEED = 62;
+const SAVE_ZOMBIE_SPEED_PER_WAVE = 6;
+const SAVE_ZOMBIE_MAX_SPEED = SAVE_ZOMBIE_BASE_SPEED * 3;
+const TURRET_BASE_FIRE_COOLDOWN = 0.55;
+const TURRET_FIRE_COOLDOWN_REDUCTION = 0.08;
+const TURRET_MIN_FIRE_COOLDOWN = 0.18;
 
 const busRoute = {
   start: { x: 235, y: 105 },
@@ -213,6 +231,11 @@ function randomRange(min, max) {
 
 function startLobbyMusic() {
   if (!lobbyMusicEnabled || state !== "menu") return;
+  if (gameMuted) {
+    lobbyMusic.pause();
+    lobbyMusic.muted = true;
+    return;
+  }
   lobbyMusic.volume = lobbyMusicVolume;
   lobbyMusic.muted = !lobbyMusicUnlocked;
   const playPromise = lobbyMusic.play();
@@ -228,6 +251,64 @@ function stopLobbyMusic() {
   lobbyMusic.currentTime = 0;
 }
 
+function openEscapeMenu() {
+  escapeMenuOpen = true;
+  mouse.down = false;
+  escapeMenu.classList.remove("hidden");
+  updateSilenceButton();
+}
+
+function closeEscapeMenu() {
+  escapeMenuOpen = false;
+  escapeMenu.classList.add("hidden");
+  lastTime = performance.now();
+}
+
+function updateSilenceButton() {
+  silenceButton.textContent = gameMuted ? "UNMUTE GAME" : "MUTE GAME";
+  silenceButton.setAttribute("aria-pressed", gameMuted ? "true" : "false");
+}
+
+function setGameMuted(muted) {
+  gameMuted = muted;
+  localStorage.setItem("gameMuted", muted ? "true" : "false");
+  lobbyMusic.muted = muted || (lobbyMusicUnlocked ? false : true);
+  for (const shot of gunshotAudioPool) {
+    shot.muted = muted;
+  }
+  if (muted) {
+    lobbyMusic.pause();
+  } else if (state === "menu") {
+    startLobbyMusic();
+  }
+  updateSilenceButton();
+}
+
+function returnToLobbyFromEscapeMenu() {
+  closeEscapeMenu();
+  disconnectMultiplayer();
+  mapOpen = false;
+  saveMode = false;
+  mouse.down = false;
+  keys.clear();
+  result.classList.add("hidden");
+  mapPanel.classList.add("hidden");
+  glidePanel.classList.add("hidden");
+  rollLoadingScreen();
+  loadingScreen.classList.remove("hidden");
+  escapeLobbyButton.disabled = true;
+  window.setTimeout(() => {
+    loadingScreen.classList.add("hidden");
+    state = "menu";
+    menu.classList.remove("hidden");
+    playButton.disabled = false;
+    playButton.removeAttribute("aria-disabled");
+    escapeLobbyButton.disabled = false;
+    lastTime = performance.now();
+    startLobbyMusic();
+  }, 800);
+}
+
 function rollLoadingScreen() {
   const loadingImage = loadingScreen.querySelector("img");
   const randomIndex = Math.floor(Math.random() * loadingScreenImages.length);
@@ -236,6 +317,7 @@ function rollLoadingScreen() {
 
 function playGunshot(sourceX, sourceY) {
   if (state !== "playing" || !player) return;
+  if (gameMuted) return;
   const distance = Math.hypot(sourceX - player.x, sourceY - player.y);
   const hearingRadius = 900;
   if (distance > hearingRadius) return;
@@ -272,6 +354,129 @@ const cosmetics = {
   schoolgirl: { id: "CMT-006", name: "School Girl", lobby: "schoolgirl-skin.png", game: "schoolgirl-skin.png" }
 };
 let equippedCosmeticId = localStorage.getItem("equippedCosmeticId") || cosmetics.default.id;
+
+function getEquippedCosmeticName() {
+  const entry = Object.entries(cosmetics).find(([, cosmetic]) => cosmetic.id === equippedCosmeticId);
+  return entry ? entry[0] : "default";
+}
+
+function sendMultiplayer(payload) {
+  if (!multiplayerSocket || multiplayerSocket.readyState !== 1) return;
+  multiplayerSocket.send(JSON.stringify(payload));
+}
+
+function disconnectMultiplayer() {
+  if (multiplayerSocket) {
+    sendMultiplayer({ type: "leave" });
+    multiplayerSocket.close();
+  }
+  multiplayerSocket = null;
+  multiplayerRoom = "";
+  multiplayerId = "";
+  remotePlayers.clear();
+}
+
+function connectMultiplayer(createRoom) {
+  if (multiplayerSocket) disconnectMultiplayer();
+  const roomInput = document.getElementById("roomCodeInput");
+  const roomStatus = document.getElementById("roomStatus");
+  const copyRoomCodeButton = document.getElementById("copyRoomCodeButton");
+  const code = roomInput.value.trim().toUpperCase();
+  copyRoomCodeButton.classList.add("hidden");
+  copyRoomCodeButton.textContent = "COPY ROOM CODE";
+  if (createRoom) roomInput.value = "";
+  if (!createRoom && !code) {
+    roomStatus.textContent = "ENTER A ROOM CODE";
+    return;
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+  multiplayerSocket = socket;
+  roomStatus.textContent = createRoom ? "CREATING ROOM..." : "CONNECTING...";
+  const connectionTimeout = window.setTimeout(() => {
+    if (multiplayerSocket !== socket) return;
+    socket.close();
+    multiplayerSocket = null;
+    multiplayerRoom = "";
+    multiplayerId = "";
+    roomStatus.textContent = "CONNECTION TIMED OUT";
+  }, 8000);
+  socket.addEventListener("open", () => {
+    socket.send(JSON.stringify({
+      type: "join",
+      create: createRoom,
+      room: code,
+      name: "Player",
+      cosmetic: getEquippedCosmeticName()
+    }));
+  });
+  socket.addEventListener("message", (event) => {
+    window.clearTimeout(connectionTimeout);
+    let message;
+    try {
+      message = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (message.type === "joined") {
+      multiplayerRoom = message.room;
+      multiplayerId = message.id;
+      roomInput.value = message.room;
+      roomInput.focus();
+      roomInput.select();
+      roomStatus.textContent = `ROOM ${message.room}`;
+      copyRoomCodeButton.classList.remove("hidden");
+      remotePlayers.clear();
+      for (const player of message.players) {
+        if (player.id !== multiplayerId) remotePlayers.set(player.id, player);
+      }
+    } else if (message.type === "join-error") {
+      roomStatus.textContent = message.message.toUpperCase();
+    } else if (message.type === "player-joined") {
+      remotePlayers.set(message.player.id, message.player);
+    } else if (message.type === "player-left") {
+      remotePlayers.delete(message.id);
+    } else if (message.type === "state") {
+      const remote = remotePlayers.get(message.id);
+      if (remote) Object.assign(remote, message.state);
+    } else if (message.type === "shot") {
+      const remote = remotePlayers.get(message.id);
+      if (remote && message.shot) {
+        shoot(remote, message.shot.angle, true, message.shot.damage || 34);
+      }
+    }
+  });
+  socket.addEventListener("close", () => {
+    window.clearTimeout(connectionTimeout);
+    if (multiplayerSocket === socket) {
+      multiplayerSocket = null;
+      multiplayerRoom = "";
+      multiplayerId = "";
+      remotePlayers.clear();
+      roomStatus.textContent = "DISCONNECTED";
+    }
+  });
+  socket.addEventListener("error", () => {
+    window.clearTimeout(connectionTimeout);
+    roomStatus.textContent = "SERVER UNAVAILABLE";
+  });
+}
+
+function sendLocalMultiplayerState() {
+  if (!player || !multiplayerRoom) return;
+  sendMultiplayer({
+    type: "state",
+    state: {
+      x: player.x,
+      y: player.y,
+      r: player.r,
+      angle: player.angle,
+      weaponAngle: player.weaponAngle,
+      hp: player.hp,
+      shield: player.shield
+    }
+  });
+}
 
 function createPlayer() {
   return {
@@ -419,11 +624,25 @@ function spawnSaveEnemy(index) {
     r: 16,
     hp: 75 + saveWave * 18,
     maxHp: 75 + saveWave * 18,
-    speed: 62 + saveWave * 6,
+    speed: getSaveZombieSpeed(saveWave),
     angle: 0,
     fireTimer: randomRange(0.2, 1),
     index
   });
+}
+
+function getSaveZombieSpeed(wave) {
+  return Math.min(
+    SAVE_ZOMBIE_MAX_SPEED,
+    SAVE_ZOMBIE_BASE_SPEED + wave * SAVE_ZOMBIE_SPEED_PER_WAVE
+  );
+}
+
+function getTurretFireCooldown(level) {
+  return Math.max(
+    TURRET_MIN_FIRE_COOLDOWN,
+    TURRET_BASE_FIRE_COOLDOWN - (level - 1) * TURRET_FIRE_COOLDOWN_REDUCTION
+  );
 }
 
 function openLandingMap() {
@@ -738,6 +957,7 @@ function shoot(shooter, angle, friendly, projectileDamage) {
   const spread = friendly ? 0.018 : 0.08;
   const a = angle + randomRange(-spread, spread);
   const muzzleOffset = friendly ? 62 : 27;
+  const damage = projectileDamage ?? (friendly ? 34 : randomRange(8, 16));
   projectiles.push({
     x: shooter.x + Math.cos(a) * muzzleOffset,
     y: shooter.y + Math.sin(a) * muzzleOffset,
@@ -746,8 +966,11 @@ function shoot(shooter, angle, friendly, projectileDamage) {
     r: friendly ? 4 : 3,
     friendly,
     life: friendly ? 1.2 : 1.5,
-    damage: projectileDamage ?? (friendly ? 34 : randomRange(8, 16))
+    damage
   });
+  if (shooter === player && multiplayerRoom) {
+    sendMultiplayer({ type: "shot", shot: { angle: a, damage } });
+  }
   playGunshot(shooter.x, shooter.y);
   for (let i = 0; i < 3; i++) {
     particles.push({
@@ -848,6 +1071,11 @@ function update(dt) {
   if (state !== "playing") return;
   if (mapOpen) return;
   matchTime += dt;
+  multiplayerStateTimer -= dt;
+  if (multiplayerStateTimer <= 0) {
+    multiplayerStateTimer = 0.1;
+    sendLocalMultiplayerState();
+  }
   if (saveMode) {
     pickaxeSwing = Math.max(0, pickaxeSwing - dt);
     pickaxeCooldown = Math.max(0, pickaxeCooldown - dt);
@@ -929,7 +1157,7 @@ function update(dt) {
         tower.angle = Math.atan2(target.y - tower.y, target.x - tower.x);
         if (tower.fireCooldown <= 0) {
           shoot({ x: tower.x, y: tower.y }, tower.angle, true, 34 + tower.level * 12);
-          tower.fireCooldown = Math.max(0.18, 0.55 - (tower.level - 1) * 0.08);
+          tower.fireCooldown = getTurretFireCooldown(tower.level);
         }
       }
     }
@@ -1435,6 +1663,11 @@ function drawWorld() {
   for (const bot of bots) {
     drawBotSprite(bot);
     drawGunSprite(bot.x, bot.y - bot.r * 1.25, bot.angle, bot.r * 5);
+  }
+  for (const remote of remotePlayers.values()) {
+    if (!Number.isFinite(remote.x) || !Number.isFinite(remote.y)) continue;
+    drawPlayerSprite(remote.x, remote.y, remote.r || 18, remote.hp || 100);
+    drawGunSprite(remote.x, remote.y - (remote.r || 18) * 1.25, remote.weaponAngle || 0, (remote.r || 18) * 5);
   }
   drawPlayerSprite(player.x, player.y, player.r, player.hp);
   drawGunSprite(player.x, player.y - player.r * 1.25, player.weaponAngle, player.r * 5);
@@ -1998,6 +2231,11 @@ function drawSaveTheWorld() {
     ctx.fillRect(enemy.x - 20, enemy.y - 28, 40 * Math.max(0, enemy.hp / enemy.maxHp), 5);
   }
 
+  for (const remote of remotePlayers.values()) {
+    if (!Number.isFinite(remote.x) || !Number.isFinite(remote.y)) continue;
+    drawPlayerSprite(remote.x, remote.y, remote.r || 18, remote.hp || 100);
+    drawGunSprite(remote.x, remote.y - (remote.r || 18) * 1.25, remote.weaponAngle || 0, (remote.r || 18) * 5);
+  }
   drawPlayerSprite(player.x, player.y, player.r, player.hp);
   drawGunSprite(player.x, player.y - player.r * 1.25, player.weaponAngle, player.r * 5);
 
@@ -2293,8 +2531,12 @@ window.addEventListener("keydown", (event) => {
     mapOpen = !mapOpen;
     mouse.down = false;
   }
-  if (event.code === "Escape" && state === "playing" && mapOpen) {
-    mapOpen = false;
+  if (event.code === "Escape" && state === "playing" && !event.repeat) {
+    if (escapeMenuOpen) {
+      closeEscapeMenu();
+    } else {
+      openEscapeMenu();
+    }
   }
   if (event.code === "Space" && state === "bus") {
     event.preventDefault();
@@ -2310,6 +2552,9 @@ window.addEventListener("keydown", (event) => {
   }
 });
 window.addEventListener("keyup", (event) => keys.delete(event.code));
+resumeButton.addEventListener("click", closeEscapeMenu);
+silenceButton.addEventListener("click", () => setGameMuted(!gameMuted));
+escapeLobbyButton.addEventListener("click", returnToLobbyFromEscapeMenu);
 function unlockLobbyMusic() {
   if (!lobbyMusicEnabled) return;
   lobbyMusicUnlocked = true;
@@ -2351,6 +2596,18 @@ window.addEventListener("mouseup", () => {
   mouse.down = false;
 });
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+document.getElementById("createRoomButton").addEventListener("click", () => connectMultiplayer(true));
+document.getElementById("joinRoomButton").addEventListener("click", () => connectMultiplayer(false));
+document.getElementById("copyRoomCodeButton").addEventListener("click", async () => {
+  const roomCode = document.getElementById("roomCodeInput").value.trim();
+  if (!roomCode) return;
+  try {
+    await navigator.clipboard.writeText(roomCode);
+    document.getElementById("copyRoomCodeButton").textContent = "ROOM CODE COPIED";
+  } catch {
+    document.getElementById("roomStatus").textContent = `ROOM ${roomCode} - COPY MANUALLY`;
+  }
+});
 playButton.addEventListener("click", () => {
   if (state === "menu") {
     rollLoadingScreen();
@@ -2375,6 +2632,7 @@ retryButton.addEventListener("click", () => {
 });
 lobbyButton.addEventListener("click", () => {
   if (state !== "ended") return;
+  disconnectMultiplayer();
   result.classList.add("hidden");
   mapPanel.classList.add("hidden");
   glidePanel.classList.add("hidden");

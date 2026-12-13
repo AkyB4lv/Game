@@ -503,6 +503,51 @@ button:active {
   font-size: 18px;
 }
 
+.multiplayer-panel {
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.multiplayer-panel.hidden,
+.multiplayer-panel .hidden {
+  display: none;
+}
+
+.multiplayer-panel input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid rgba(112, 227, 255, 0.55);
+  border-radius: 0;
+  color: white;
+  background: rgba(8, 16, 48, 0.92);
+  font: 900 12px Arial, sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.multiplayer-button {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  color: white;
+  background: #4c9de3;
+  box-shadow: 3px 3px 0 #2d62a1;
+  transform: none;
+  font-size: 11px;
+}
+
+.room-status {
+  min-height: 14px;
+  color: #bfeeff;
+  font: 900 9px Arial, sans-serif;
+  letter-spacing: 1px;
+  text-align: center;
+}
+
 .lobby-status {
   position: absolute;
   right: 32px;
@@ -695,6 +740,46 @@ button:active {
   font-family: Arial, sans-serif;
   font-size: 15px;
   margin: 16px 0 26px;
+}
+
+.escape-menu {
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 13, 38, 0.42);
+  backdrop-filter: blur(3px);
+}
+
+.escape-menu-card {
+  width: min(420px, calc(100vw - 32px));
+  text-align: center;
+}
+
+.escape-menu-card h2 {
+  margin: 18px 0 8px;
+  font-size: clamp(48px, 8vw, 82px);
+}
+
+.escape-menu-status {
+  margin: 12px 0 24px;
+  color: #dce7ff;
+  font: 900 13px Arial, sans-serif;
+  letter-spacing: 1px;
+}
+
+.escape-menu-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.escape-menu-actions button {
+  width: 100%;
+  min-width: 0;
+}
+
+.escape-menu-actions button:last-child {
+  background: #70d5ff;
+  box-shadow: 7px 7px 0 #3b70b5;
 }
 
 .result-actions {

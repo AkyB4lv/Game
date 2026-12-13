@@ -76,6 +76,13 @@
       <aside class="mode-panel">
         <div class="mode-title" id="modeTitle">BATTLE ROYALE</div>
         <button id="squadButton" type="button" class="mode-select">Battle Royale<br /><small>Solo</small></button>
+        <div class="multiplayer-panel">
+          <input id="roomCodeInput" type="text" maxlength="5" placeholder="ROOM CODE" aria-label="Room code" />
+          <button id="copyRoomCodeButton" type="button" class="multiplayer-button hidden">COPY ROOM CODE</button>
+          <button id="createRoomButton" type="button" class="multiplayer-button">CREATE ROOM</button>
+          <button id="joinRoomButton" type="button" class="multiplayer-button">JOIN ROOM</button>
+          <div id="roomStatus" class="room-status"></div>
+        </div>
         <button id="playButton" type="button" class="play-button">PLAY</button>
       </aside>
 
@@ -124,6 +131,19 @@
       <div class="result-actions">
         <button id="retryButton" type="button">PLAY AGAIN</button>
         <button id="lobbyButton" type="button">RETURN TO LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="escapeMenu" class="overlay escape-menu hidden">
+    <div class="menu-card escape-menu-card">
+      <div class="eyebrow">GAME MENU</div>
+      <h2>MENU</h2>
+      <p class="escape-menu-status">The match is still live.</p>
+      <div class="escape-menu-actions">
+        <button id="resumeButton" type="button">RESUME</button>
+        <button id="silenceButton" type="button" aria-pressed="false">MUTE GAME</button>
+        <button id="escapeLobbyButton" type="button">RETURN TO LOBBY</button>
       </div>
     </div>
   </div>
