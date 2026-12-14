@@ -2598,26 +2598,40 @@ canvas.addEventListener("mousedown", (event) => {
 window.addEventListener("mouseup", () => {
   mouse.down = false;
 });
-canvas.addEventListener("touchstart", (event) => {
-  if (state !== "playing" && state !== "gliding") return;
-  const touch = event.changedTouches[0];
-  if (!touch) return;
+let mobileAimPointerId = null;
+function updateMobileAim(event) {
+  if (event.pointerId !== mobileAimPointerId) return;
   const rect = canvas.getBoundingClientRect();
-  mouse.x = touch.clientX - rect.left;
-  mouse.y = touch.clientY - rect.top;
+  mouse.x = event.clientX - rect.left;
+  mouse.y = event.clientY - rect.top;
+}
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "touch") return;
+  if (state !== "playing" && state !== "gliding") return;
+  mobileAimPointerId = event.pointerId;
+  canvas.setPointerCapture(event.pointerId);
+  updateMobileAim(event);
   mouse.down = true;
   event.preventDefault();
-}, { passive: false });
-canvas.addEventListener("touchmove", (event) => {
-  if (state !== "playing" && state !== "gliding") return;
-  const touch = event.changedTouches[0];
-  if (!touch) return;
-  const rect = canvas.getBoundingClientRect();
-  mouse.x = touch.clientX - rect.left;
-  mouse.y = touch.clientY - rect.top;
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "touch") return;
+  if (event.pointerId !== mobileAimPointerId) return;
+  updateMobileAim(event);
   event.preventDefault();
-}, { passive: false });
-canvas.addEventListener("touchend", () => {
+});
+canvas.addEventListener("pointerup", (event) => {
+  if (event.pointerType !== "touch" || event.pointerId !== mobileAimPointerId) return;
+  updateMobileAim(event);
+  mobileAimPointerId = null;
+  mouse.down = false;
+  if (canvas.hasPointerCapture(event.pointerId)) {
+    canvas.releasePointerCapture(event.pointerId);
+  }
+});
+canvas.addEventListener("pointercancel", (event) => {
+  if (event.pointerId !== mobileAimPointerId) return;
+  mobileAimPointerId = null;
   mouse.down = false;
 });
 const mobileJoystick = document.getElementById("mobileJoystick");
@@ -2654,14 +2668,17 @@ if (mobileJoystick && mobileJoystickKnob) {
 
   mobileJoystick.addEventListener("pointerdown", (event) => {
     event.preventDefault();
+    event.stopPropagation();
     mobileJoystick.setPointerCapture(event.pointerId);
     updateMobileJoystick(event);
   });
   mobileJoystick.addEventListener("pointermove", (event) => {
+    event.stopPropagation();
     if (mobileJoystick.hasPointerCapture(event.pointerId)) updateMobileJoystick(event);
   });
   mobileJoystick.addEventListener("pointerup", (event) => {
     event.preventDefault();
+    event.stopPropagation();
     if (mobileJoystick.hasPointerCapture(event.pointerId)) {
       mobileJoystick.releasePointerCapture(event.pointerId);
     }
@@ -2898,13 +2915,5 @@ applyEquippedCosmetic(equippedCosmeticId);
 
 resize();
 player = createPlayer();
-const openingSplash = document.getElementById("openingSplash");
 startLobbyMusic();
-window.setTimeout(() => {
-  startLobbyMusic();
-  if (openingSplash) openingSplash.classList.add("fade-out");
-  window.setTimeout(() => {
-    if (openingSplash) openingSplash.classList.add("hidden");
-  }, 1100);
-}, 4000);
 requestAnimationFrame(frame);
