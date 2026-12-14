@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>Fortnite 2</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <canvas id="game" width="1280" height="720" aria-label="Fortnite 2 game"></canvas>
+  <button id="mobileMenuButton" class="mobile-menu-button" type="button" aria-label="Open menu">R</button>
 
   <div id="openingSplash" class="opening-splash">
     <img src="epic-gays-logo-white.png" alt="Epic Gays" />
@@ -88,10 +91,6 @@
       <div class="lobby-bottom">
         <div class="lobby-tabs"><span>CHAT</span><span>EMOTE</span><span>BACK</span></div>
         <button id="musicToggle" class="music-toggle" type="button" aria-pressed="true">MUSIC ON</button>
-        <label class="music-volume">
-          <span>VOL</span>
-          <input id="musicVolume" type="range" min="0" max="100" value="25" aria-label="Lobby music volume" />
-        </label>
         <div class="controls lobby-controls">
           <span><b>WASD</b> Move</span>
           <span><b>MOUSE</b> Aim</span>
@@ -133,12 +132,26 @@
     <div class="menu-card escape-menu-card">
       <div class="eyebrow">GAME MENU</div>
       <h2>MENU</h2>
-      <p class="escape-menu-status">The match is still live.</p>
+      <p id="escapeMenuStatus" class="escape-menu-status">The match is still live.</p>
       <div class="escape-menu-actions">
         <button id="resumeButton" type="button">RESUME</button>
         <button id="silenceButton" type="button" aria-pressed="false">MUTE GAME</button>
+        <label class="escape-music-volume">
+          <span>LOBBY MUSIC</span>
+          <input id="musicVolume" type="range" min="0" max="100" value="25" aria-label="Lobby music volume" />
+        </label>
         <button id="escapeLobbyButton" type="button">RETURN TO LOBBY</button>
       </div>
+    </div>
+  </div>
+
+  <div id="mobileControls" class="mobile-controls" aria-label="Mobile game controls" hidden>
+    <div id="mobileJoystick" class="mobile-joystick" role="group" aria-label="Movement joystick">
+      <div id="mobileJoystickKnob" class="mobile-joystick-knob"></div>
+    </div>
+    <div class="mobile-actions">
+      <button type="button" id="mobileWall" aria-label="Place wall">WALL</button>
+      <button type="button" id="mobilePickaxe" aria-label="Swing pickaxe">PICKAXE</button>
     </div>
   </div>
 

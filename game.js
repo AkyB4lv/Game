@@ -21,6 +21,7 @@ const escapeMenu = document.getElementById("escapeMenu");
 const resumeButton = document.getElementById("resumeButton");
 const silenceButton = document.getElementById("silenceButton");
 const escapeLobbyButton = document.getElementById("escapeLobbyButton");
+const escapeMenuStatus = document.getElementById("escapeMenuStatus");
 const loadingScreenImages = [
   "loading-screen.png",
   "loading-screen-1.png",
@@ -219,6 +220,13 @@ function resize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+function getUiScale() {
+  if (window.innerWidth > 620 && window.innerHeight > 500) return 1;
+  const widthScale = window.innerWidth / 520;
+  const heightScale = window.innerHeight / 620;
+  return Math.max(0.58, Math.min(0.82, widthScale, heightScale));
+}
+
 function randomRange(min, max) {
   return min + Math.random() * (max - min);
 }
@@ -249,6 +257,14 @@ function openEscapeMenu() {
   escapeMenuOpen = true;
   mouse.down = false;
   escapeMenu.classList.remove("hidden");
+  if (escapeMenuStatus) {
+    escapeMenuStatus.textContent = state === "menu"
+      ? "Lobby menu."
+      : "The match is still live.";
+  }
+  if (escapeLobbyButton) {
+    escapeLobbyButton.classList.toggle("hidden", state === "menu");
+  }
   updateSilenceButton();
 }
 
@@ -811,15 +827,36 @@ function placeWallAt(worldX, worldY) {
   burst(wall.x + wall.w / 2, wall.y + wall.h / 2, "#ffe16b", 8);
 }
 
-function swingPickaxe() {
+function swingPickaxe(forcedAngle = null) {
   if (state !== "playing" || mapOpen || pickaxeCooldown > 0) return;
   pickaxeCooldown = 0.42;
   pickaxeSwing = 0.28;
 
   const aimX = camera.x + mouse.x;
   const aimY = camera.y + mouse.y;
-  const targetAngle = Math.atan2(aimY - player.y, aimX - player.x);
+  const targetAngle = forcedAngle ?? Math.atan2(aimY - player.y, aimX - player.x);
   const reach = 105;
+
+  if (saveMode) {
+    for (const enemy of [...saveEnemies]) {
+      if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > reach) continue;
+      const toEnemy = Math.atan2(enemy.y - player.y, enemy.x - player.x);
+      const angleDiff = Math.abs(Math.atan2(
+        Math.sin(toEnemy - targetAngle),
+        Math.cos(toEnemy - targetAngle)
+      ));
+      if (angleDiff < 1.05) {
+        enemy.hp -= 45;
+        burst(enemy.x, enemy.y, "#ff816b", 8);
+        if (enemy.hp <= 0) {
+          saveEnemies.splice(saveEnemies.indexOf(enemy), 1);
+          eliminations++;
+          saveResources += 18;
+          burst(enemy.x, enemy.y, "#ff816b", 14);
+        }
+      }
+    }
+  }
 
   for (const bot of [...bots]) {
     if (Math.hypot(bot.x - player.x, bot.y - player.y) <= reach) {
@@ -986,7 +1023,9 @@ function update(dt) {
     if (keys.has("KeyA")) dx -= 1;
     if (keys.has("KeyD")) dx += 1;
     const length = Math.hypot(dx, dy) || 1;
-    const sprintRequested = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const sprintRequested = isMobileBrowser() ||
+      keys.has("ShiftLeft") ||
+      keys.has("ShiftRight");
     if (player.stamina <= 0) player.staminaExhausted = true;
     if (player.staminaExhausted && player.stamina >= player.staminaMax) {
       player.staminaExhausted = false;
@@ -1118,7 +1157,9 @@ function update(dt) {
   if (keys.has("KeyA")) dx -= 1;
   if (keys.has("KeyD")) dx += 1;
   const length = Math.hypot(dx, dy) || 1;
-  const sprintRequested = keys.has("ShiftLeft") || keys.has("ShiftRight");
+  const sprintRequested = isMobileBrowser() ||
+    keys.has("ShiftLeft") ||
+    keys.has("ShiftRight");
   if (player.stamina <= 0) player.staminaExhausted = true;
   if (player.staminaExhausted && player.stamina >= player.staminaMax) {
     player.staminaExhausted = false;
@@ -1947,9 +1988,10 @@ function drawPlayerSprite(x, y, r, hp) {
 }
 
 function drawMiniMap() {
-  const size = 180;
-  const x = window.innerWidth - size - 24;
-  const y = 24;
+  const uiScale = getUiScale();
+  const size = 180 * uiScale;
+  const x = window.innerWidth - size - (16 * uiScale);
+  const y = 16 * uiScale;
   const bounds = { x, y, w: size, h: size };
   const clipRadius = size / 2 - 8;
   const centerX = x + size / 2;
@@ -2161,6 +2203,11 @@ function drawSaveTheWorld() {
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  const uiScale = getUiScale();
+  ctx.save();
+  ctx.scale(uiScale, uiScale);
+  const virtualW = window.innerWidth / uiScale;
+  const virtualH = window.innerHeight / uiScale;
   ctx.fillStyle = "rgba(10, 27, 33, 0.92)";
   ctx.fillRect(18, 18, 330, 128);
   ctx.fillStyle = "#ffffff";
@@ -2182,43 +2229,45 @@ function drawSaveTheWorld() {
   if (nearbyTurret) {
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(10, 27, 33, 0.92)";
-    ctx.fillRect(window.innerWidth / 2 - 150, 18, 300, 58);
+    ctx.fillRect(virtualW / 2 - 150, 18, 300, 58);
     ctx.fillStyle = "#ffffff";
     ctx.font = "900 13px Arial";
     if (nearbyTurret.level >= 5) {
-      ctx.fillText("TURRET MAX LEVEL", window.innerWidth / 2, 52);
+      ctx.fillText("TURRET MAX LEVEL", virtualW / 2, 52);
     } else {
       const cost = getTurretUpgradeCost(nearbyTurret);
-      ctx.fillText(`E  UPGRADE TURRET  //  ${cost} ENERGY`, window.innerWidth / 2, 52);
+      ctx.fillText(`E  UPGRADE TURRET  //  ${cost} ENERGY`, virtualW / 2, 52);
     }
     ctx.textAlign = "start";
   }
 
-  const w = window.innerWidth;
-  const h = window.innerHeight;
   const waveInProgress = saveEnemies.length > 0;
   ctx.textAlign = "center";
   ctx.fillStyle = "rgba(10, 27, 33, 0.92)";
-  ctx.fillRect(w / 2 - 150, h - 88, 300, 70);
+  ctx.fillRect(virtualW / 2 - 150, virtualH - 88, 300, 70);
   ctx.fillStyle = "#ffffff";
   ctx.font = "900 16px Arial";
-  ctx.fillText(waveInProgress ? "ZOMBIES INCOMING" : "NEXT WAVE", w / 2, h - 62);
+  ctx.fillText(waveInProgress ? "ZOMBIES INCOMING" : "NEXT WAVE", virtualW / 2, virtualH - 62);
   ctx.fillStyle = waveInProgress ? "#ff816b" : "#ffe16b";
   ctx.font = "900 28px Arial";
   if (waveInProgress) {
-    ctx.fillText(`${saveEnemies.length}`, w / 2, h - 30);
+    ctx.fillText(`${saveEnemies.length}`, virtualW / 2, virtualH - 30);
   } else {
-    ctx.fillText(`${Math.max(0, Math.ceil(saveNextWaveTimer))}s`, w / 2, h - 30);
+    ctx.fillText(`${Math.max(0, Math.ceil(saveNextWaveTimer))}s`, virtualW / 2, virtualH - 30);
   }
   ctx.textAlign = "start";
+  ctx.restore();
 
 }
 
 function drawHud() {
   if (state !== "playing") return;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
   drawMiniMap();
+  const uiScale = getUiScale();
+  ctx.save();
+  ctx.scale(uiScale, uiScale);
+  const w = window.innerWidth / uiScale;
+  const h = window.innerHeight / uiScale;
 
 
   const stormSeconds = Math.max(0, 20 - matchTime);
@@ -2289,6 +2338,7 @@ function drawHud() {
     ctx.fillText("RETURN TO THE SAFE ZONE", w / 2, 108);
   }
   ctx.textAlign = "start";
+  ctx.restore();
 }
 
 function drawBackground() {
@@ -2394,6 +2444,20 @@ function drawMenuBackdrop() {
 function frame(time) {
   const dt = Math.min(0.033, (time - lastTime) / 1000 || 0);
   lastTime = time;
+  const mobileControls = document.getElementById("mobileControls");
+  if (mobileControls) {
+    mobileControls.hidden = state !== "playing" && state !== "gliding";
+  }
+  const mobileAction = document.getElementById("mobileWall");
+  if (mobileAction) {
+    if (saveMode) {
+      mobileAction.textContent = "UPGRADE";
+      mobileAction.setAttribute("aria-label", "Upgrade nearby turret");
+    } else {
+      mobileAction.textContent = "WALL";
+      mobileAction.setAttribute("aria-label", "Place wall");
+    }
+  }
   update(dt);
   draw();
   requestAnimationFrame(frame);
@@ -2424,6 +2488,13 @@ window.addEventListener("keydown", (event) => {
       openEscapeMenu();
     }
   }
+  if (event.code === "Escape" && state === "menu" && !event.repeat) {
+    if (escapeMenuOpen) {
+      closeEscapeMenu();
+    } else {
+      openEscapeMenu();
+    }
+  }
   if (event.code === "Space" && state === "bus") {
     event.preventDefault();
     jumpFromBus();
@@ -2441,6 +2512,26 @@ window.addEventListener("keyup", (event) => keys.delete(event.code));
 resumeButton.addEventListener("click", closeEscapeMenu);
 silenceButton.addEventListener("click", () => setGameMuted(!gameMuted));
 escapeLobbyButton.addEventListener("click", returnToLobbyFromEscapeMenu);
+const mobileMenuButton = document.getElementById("mobileMenuButton");
+if (mobileMenuButton) {
+  mobileMenuButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    if (state === "bus") {
+      state = "menu";
+      playButton.disabled = false;
+      playButton.removeAttribute("aria-disabled");
+      mapPanel.classList.add("hidden");
+      menu.classList.remove("hidden");
+      startLobbyMusic();
+      return;
+    }
+    if (escapeMenuOpen) {
+      closeEscapeMenu();
+    } else {
+      openEscapeMenu();
+    }
+  });
+}
 function unlockLobbyMusic() {
   if (!lobbyMusicEnabled) return;
   lobbyMusicUnlocked = true;
@@ -2456,12 +2547,38 @@ function handlePointerUnlock(event) {
 
 function handleKeyUnlock(event) {
   if (event.target instanceof Element && event.target.closest("#musicToggle")) return;
+  enterMobileFullscreen();
   unlockLobbyMusic();
 }
 
-window.addEventListener("pointerdown", handlePointerUnlock, { passive: true });
+function isMobileBrowser() {
+  return window.matchMedia("(pointer: coarse)").matches ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
+
+function enterMobileFullscreen() {
+  if (!isMobileBrowser() || document.fullscreenElement) return;
+  const root = document.documentElement;
+  const requestFullscreen = root.requestFullscreen ||
+    root.webkitRequestFullscreen ||
+    root.msRequestFullscreen;
+  if (!requestFullscreen) return;
+
+  const result = requestFullscreen.call(root);
+  if (result && typeof result.catch === "function") {
+    result.catch(() => {});
+  }
+}
+
+function handleMobileFullscreen(event) {
+  enterMobileFullscreen();
+  handlePointerUnlock(event);
+}
+
+enterMobileFullscreen();
+window.addEventListener("pointerdown", handleMobileFullscreen, { passive: true });
 window.addEventListener("keydown", handleKeyUnlock);
-window.addEventListener("touchstart", handlePointerUnlock, { passive: true });
+window.addEventListener("touchstart", handleMobileFullscreen, { passive: true });
 canvas.addEventListener("mousemove", (event) => {
   const rect = canvas.getBoundingClientRect();
   mouse.x = event.clientX - rect.left;
@@ -2481,6 +2598,112 @@ canvas.addEventListener("mousedown", (event) => {
 window.addEventListener("mouseup", () => {
   mouse.down = false;
 });
+canvas.addEventListener("touchstart", (event) => {
+  if (state !== "playing" && state !== "gliding") return;
+  const touch = event.changedTouches[0];
+  if (!touch) return;
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = touch.clientX - rect.left;
+  mouse.y = touch.clientY - rect.top;
+  mouse.down = true;
+  event.preventDefault();
+}, { passive: false });
+canvas.addEventListener("touchmove", (event) => {
+  if (state !== "playing" && state !== "gliding") return;
+  const touch = event.changedTouches[0];
+  if (!touch) return;
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = touch.clientX - rect.left;
+  mouse.y = touch.clientY - rect.top;
+  event.preventDefault();
+}, { passive: false });
+canvas.addEventListener("touchend", () => {
+  mouse.down = false;
+});
+const mobileJoystick = document.getElementById("mobileJoystick");
+const mobileJoystickKnob = document.getElementById("mobileJoystickKnob");
+if (mobileJoystick && mobileJoystickKnob) {
+  const joystickKeys = ["KeyW", "KeyA", "KeyS", "KeyD"];
+
+  function resetMobileJoystick() {
+    for (const code of joystickKeys) keys.delete(code);
+    mobileJoystickKnob.style.transform = "translate(-50%, -50%)";
+  }
+
+  function updateMobileJoystick(event) {
+    const rect = mobileJoystick.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    let dx = event.clientX - centerX;
+    let dy = event.clientY - centerY;
+    const maxDistance = (rect.width - mobileJoystickKnob.offsetWidth) / 2;
+    const distance = Math.hypot(dx, dy);
+    if (distance > maxDistance) {
+      dx = dx / distance * maxDistance;
+      dy = dy / distance * maxDistance;
+    }
+
+    mobileJoystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    for (const code of joystickKeys) keys.delete(code);
+
+    if (dy < -10) keys.add("KeyW");
+    if (dy > 10) keys.add("KeyS");
+    if (dx < -10) keys.add("KeyA");
+    if (dx > 10) keys.add("KeyD");
+  }
+
+  mobileJoystick.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    mobileJoystick.setPointerCapture(event.pointerId);
+    updateMobileJoystick(event);
+  });
+  mobileJoystick.addEventListener("pointermove", (event) => {
+    if (mobileJoystick.hasPointerCapture(event.pointerId)) updateMobileJoystick(event);
+  });
+  mobileJoystick.addEventListener("pointerup", (event) => {
+    event.preventDefault();
+    if (mobileJoystick.hasPointerCapture(event.pointerId)) {
+      mobileJoystick.releasePointerCapture(event.pointerId);
+    }
+    resetMobileJoystick();
+  });
+  mobileJoystick.addEventListener("pointercancel", resetMobileJoystick);
+  window.addEventListener("blur", resetMobileJoystick);
+}
+const mobileWall = document.getElementById("mobileWall");
+if (mobileWall) {
+  mobileWall.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    if (state === "playing" && saveMode) {
+      upgradeNearbyTurret();
+    } else if (state === "playing" && !saveMode) {
+      placeWallAt(camera.x + mouse.x, camera.y + mouse.y);
+    }
+  });
+}
+const mobilePickaxe = document.getElementById("mobilePickaxe");
+if (mobilePickaxe) {
+  mobilePickaxe.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    const targets = saveMode ? saveEnemies : bots;
+    let nearest = null;
+    let nearestDistance = 105;
+    for (const target of targets) {
+      const distance = Math.hypot(target.x - player.x, target.y - player.y);
+      if (distance < nearestDistance) {
+        nearest = target;
+        nearestDistance = distance;
+      }
+    }
+    if (nearest) {
+      const angle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+      player.weaponAngle = angle;
+      swingPickaxe(angle);
+    } else {
+      swingPickaxe(player.weaponAngle);
+    }
+  });
+}
 canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 playButton.addEventListener("click", () => {
   if (state === "menu") {
